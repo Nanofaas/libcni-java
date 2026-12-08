@@ -114,6 +114,37 @@ class CNIConfigTest {
                 .getAsJsonObject().get("address").getAsString());
     }
 
+    /** DEL must be able to run with the configuration ADD used, even after the operator edits it. */
+    @Test
+    void addNetworkListCachesTheEffectiveConfiguration() {
+        FakeExec fe = new FakeExec();
+        fe.resultJson = "{\"cniVersion\":\"0.4.0\",\"ips\":[{\"version\":\"4\",\"address\":\"10.0.0.2/24\"}]}";
+        CNIConfig cni = newCni(fe);
+        assertNull(cni.getNetworkListCachedConfig("mynet", rt("cid", "/ns", "eth0")), "no attachment yet");
+
+        cni.addNetworkList(ConfigLoader.networkConfFromBytes(CONFLIST), rt("cid", "/ns", "eth0"));
+
+        CNIConfig.CachedConfig cached = cni.getNetworkListCachedConfig("mynet", rt("cid", "/ns", "eth0"));
+        assertEquals(CONFLIST, cached.networkConfig());
+        assertNull(cni.getNetworkListCachedConfig("mynet", rt("other", "/ns", "eth0")));
+
+        cni.delNetworkList(ConfigLoader.networkConfFromBytes(cached.networkConfig()), rt("cid", "/ns", "eth0"));
+        assertNull(cni.getNetworkListCachedConfig("mynet", rt("cid", "/ns", "eth0")));
+    }
+
+    /** An entry written before configurations were cached is reported as such, not as absent. */
+    @Test
+    void anEntryWithoutAConfigurationIsDistinguishedFromNoEntry() throws Exception {
+        CNIConfig cni = newCni(new FakeExec());
+        Path entry = cacheDir.resolve("results-v2").resolve(CNIConfig.cacheKey("mynet", "cid", "eth0"));
+        Files.createDirectories(entry.getParent());
+        Files.writeString(entry, "{\"kind\":\"cniCacheV2\",\"networkName\":\"mynet\",\"containerId\":\"cid\","
+            + "\"ifName\":\"eth0\",\"result\":{\"cniVersion\":\"0.4.0\"}}");
+
+        CNIConfig.CachedConfig cached = cni.getNetworkListCachedConfig("mynet", rt("cid", "/ns", "eth0"));
+        assertNull(cached.networkConfig());
+    }
+
     @Test
     void addNetworkListCachesResult() {
         FakeExec fe = new FakeExec();

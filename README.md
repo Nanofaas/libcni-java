@@ -22,13 +22,13 @@ the Go library can map it directly.
 ## Consuming it
 
 The library is available on Maven Central as
-`io.github.nanofaas:libcni-java:0.24.0`, without download credentials.
+`io.github.nanofaas:libcni-java:0.25.0`, without download credentials.
 CI publishes from a matching `v*` tag only, after JVM and native tests pass.
 
 ```kotlin
 repositories { mavenCentral() }
 dependencies {
-    implementation("io.github.nanofaas:libcni-java:0.24.0")
+    implementation("io.github.nanofaas:libcni-java:0.25.0")
 }
 ```
 

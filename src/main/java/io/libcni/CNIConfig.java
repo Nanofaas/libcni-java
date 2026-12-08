@@ -73,7 +73,7 @@ public class CNIConfig {
                     "plugin " + pluginDescription(net.network) + " failed (add): " + e.msg(), e.details());
             }
         }
-        cacheAdd(result, list.name, rt);
+        cacheAdd(result, list.bytes, list.name, rt);
         return result;
     }
 
@@ -110,6 +110,26 @@ public class CNIConfig {
         cacheDel(list.name, rt);
     }
 
+    /**
+     * The configuration a successful ADD ran with, as cached for this attachment.
+     *
+     * @param networkConfig the configuration text, or {@code null} for an entry written before
+     *        configurations were cached
+     */
+    public record CachedConfig(String networkConfig) {
+    }
+
+    /**
+     * Returns the configuration the cached ADD for this network and attachment used, so DEL can
+     * release what ADD allocated even after the operator changed the network's configuration.
+     *
+     * @return {@code null} when nothing is cached for the attachment
+     */
+    public CachedConfig getNetworkListCachedConfig(String netName, RuntimeConf rt) {
+        JsonObject doc = readCacheEntry(netName, rt);
+        return doc == null ? null : new CachedConfig(str(doc, "config"));
+    }
+
     public Result getNetworkListCachedResult(NetworkConfigList list, RuntimeConf rt) {
         return getCachedResult(list.name, list.cniVersion, rt);
     }
@@ -120,7 +140,7 @@ public class CNIConfig {
 
     public Result addNetwork(PluginConfig net, RuntimeConf rt) {
         Result result = addNetwork(net.network.name, net.network.cniVersion, net, null, rt);
-        cacheAdd(result, net.network.name, rt);
+        cacheAdd(result, net.bytes, net.network.name, rt);
         return result;
     }
 
@@ -302,7 +322,7 @@ public class CNIConfig {
         }
     }
 
-    private void cacheAdd(Result result, String netName, RuntimeConf rt) {
+    private void cacheAdd(Result result, String config, String netName, RuntimeConf rt) {
         if (result == null) {
             return;
         }
@@ -312,6 +332,9 @@ public class CNIConfig {
         doc.addProperty("containerId", rt.containerID);
         doc.addProperty("ifName", rt.ifName);
         doc.add("result", JsonParser.parseString(result.toJsonString()));
+        if (config != null) {
+            doc.addProperty("config", config);
+        }
 
         Path target = Path.of(getCacheFilePath(netName, rt));
         try {
@@ -343,6 +366,20 @@ public class CNIConfig {
     }
 
     private Result getCachedResult(String netName, String cniVersion, RuntimeConf rt) {
+        JsonObject doc = readCacheEntry(netName, rt);
+        if (doc == null) {
+            return null;
+        }
+        JsonElement resultEl = doc.get("result");
+        if (resultEl == null || resultEl.isJsonNull()) {
+            return null;
+        }
+        Result result = ResultFactory.createFromBytes(resultEl.toString());
+        return result.getAsVersion(cniVersion);
+    }
+
+    /** The cache entry for this identity, or {@code null} when there is none or it names another. */
+    private JsonObject readCacheEntry(String netName, RuntimeConf rt) {
         String fname = getCacheFilePath(netName, rt);
         String data;
         try {
@@ -369,13 +406,7 @@ public class CNIConfig {
             // The entry declares a different identity than the one requested.
             return null;
         }
-
-        JsonElement resultEl = doc.get("result");
-        if (resultEl == null || resultEl.isJsonNull()) {
-            return null;
-        }
-        Result result = ResultFactory.createFromBytes(resultEl.toString());
-        return result.getAsVersion(cniVersion);
+        return doc;
     }
 
     private Result getCachedResultWrapped(String netName, String cniVersion, RuntimeConf rt) {

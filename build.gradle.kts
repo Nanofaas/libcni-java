@@ -11,7 +11,7 @@ plugins {
 }
 
 group = "io.github.nanofaas"
-version = "0.24.0"
+version = "0.25.0"
 
 val gsonVersion = "2.11.0"
 val junitVersion = "5.11.4"
